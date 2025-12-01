@@ -1,382 +1,491 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-// import { SensorCard } from "../components/SensorCard"; // old rectangular cards
-import { SensorIcon, Icons } from "../components/SensorIcon";
-import { AlertBanner } from "../components/AlertBanner"; // kept for styling reuse
-import { Toasts } from "../components/Toasts";
-import { MusicPlayer } from "../components/MusicPlayer";
-import { subscribeSensors, SensorsData, usingMockData } from "../lib/firebase";
+import { subscribeSensors, SensorsData, usingMockData } from "../lib/sensors";
 import {
   LineChart,
   Line,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   CartesianGrid,
+  Area,
+  AreaChart,
 } from "recharts";
 
-interface AlertItem {
-  id: string;
+const SMOKE_ALERT_SOUND = "/sounds/alert2.mp3";
+
+// Thresholds
+const luxThreshold = 400;
+const trashLevelThreshold = 25;
+const smokeThreshold = 150;
+const temperatureThreshold = 35;
+
+// Sensor Card Component
+function SensorCard({
+  title,
+  value,
+  unit,
+  icon,
+  color,
+  isAlert,
+  subtitle,
+}: {
   title: string;
-  type: "info" | "warning" | "danger";
-  message?: string;
+  value: string | number;
+  unit?: string;
+  icon: React.ReactNode;
+  color: string;
+  isAlert?: boolean;
+  subtitle?: string;
+}) {
+  return (
+    <div
+      className={`relative overflow-hidden rounded-2xl p-5 transition-all duration-300 hover:scale-[1.02] ${
+        isAlert
+          ? "bg-gradient-to-br from-red-500/10 to-red-600/5 border border-red-500/30"
+          : "bg-white/5 border border-white/10 hover:border-white/20"
+      }`}
+    >
+      {isAlert && (
+        <div className="absolute top-3 right-3 w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse" />
+      )}
+      <div className="flex items-start justify-between">
+        <div
+          className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+            isAlert ? "bg-red-500/20" : `bg-gradient-to-br ${color}`
+          }`}
+        >
+          <span className={`w-6 h-6 ${isAlert ? "text-red-400" : "text-white"}`}>
+            {icon}
+          </span>
+        </div>
+      </div>
+      <div className="mt-4">
+        <p className="text-sm text-slate-400 font-medium">{title}</p>
+        <div className="flex items-baseline gap-1 mt-1">
+          <span className={`text-3xl font-bold ${isAlert ? "text-red-400" : "text-white"}`}>
+            {value}
+          </span>
+          {unit && <span className="text-lg text-slate-500">{unit}</span>}
+        </div>
+        {subtitle && (
+          <p className={`text-xs mt-1 ${isAlert ? "text-red-400/80" : "text-slate-500"}`}>
+            {subtitle}
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }
 
-const TOUCH_ALERT_SOUND = "/sounds/alert1.mp3";
-const SMOKE_ALERT_SOUND = "/sounds/alert2.mp3";
-const CHRISTMAS_MUSIC = "/sounds/christmas.mp3";
+// Status Indicator
+function StatusBadge({ active, label }: { active: boolean; label: string }) {
+  return (
+    <div
+      className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+        active
+          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+          : "bg-slate-700/50 text-slate-400 border border-slate-600/30"
+      }`}
+    >
+      <div
+        className={`w-1.5 h-1.5 rounded-full ${
+          active ? "bg-emerald-400 animate-pulse" : "bg-slate-500"
+        }`}
+      />
+      {label}
+    </div>
+  );
+}
 
-const lightThreshold = 400; // below = dark
-const ultrasonicThreshold = 25; // below = near object
-const smokeThreshold = 150; // above = danger
+// Icons
+const SensorIcons = {
+  temperature: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />
+    </svg>
+  ),
+  smoke: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 16c0-4 4-6 4-10 0 4 4 6 4 10" />
+      <path d="M12 22c4.418 0 8-2 8-6 0-4-4-6-4-10 0 4-4 6-4 10" />
+    </svg>
+  ),
+  trash: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
+    </svg>
+  ),
+  light: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2m0 16v2m10-10h-2M4 12H2m15.66 5.66-1.41-1.41M8.34 8.34 6.93 6.93m0 10.14 1.41-1.41m9.9-9.9-1.41 1.41" />
+    </svg>
+  ),
+  motion: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
+  ),
+};
 
 export default function DashboardPage() {
   const [sensors, setSensors] = useState<SensorsData | null>(null);
-  const [history, setHistory] = useState<
-    {
-      t: number;
-      temperature?: number;
-      light?: number;
-      ultrasonic?: number;
-      smoke?: number;
-      touch?: number;
-    }[]
-  >([]);
-  const [selectedMetric, setSelectedMetric] = useState<
-    "temperature" | "light" | "ultrasonic" | "smoke" | "touch"
-  >("temperature");
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const touchAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [selectedMetric, setSelectedMetric] = useState<string>("esp32_temperature");
+  const [isConnected, setIsConnected] = useState(false);
   const smokeAudioRef = useRef<HTMLAudioElement | null>(null);
-  const [showWelcome, setShowWelcome] = useState(false);
-  const hideWelcomeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // mock initial data if firebase not yet sending
   useEffect(() => {
+    fetch("/api/sensors/history?limit=50")
+      .then((res) => res.json())
+      .then((data) => setHistory(data))
+      .catch(console.error);
+
+    const historyInterval = setInterval(() => {
+      fetch("/api/sensors/history?limit=50")
+        .then((res) => res.json())
+        .then((data) => setHistory(data))
+        .catch(console.error);
+    }, 10000);
+
     const unsub = subscribeSensors((data) => {
       setSensors(data);
-      if (data.history) setHistory(data.history);
-      else
-        setHistory((h) => [
-          ...h.slice(-149),
-          {
-            t: Date.now(),
-            temperature: data.temperature,
-            light: data.light,
-            ultrasonic: data.ultrasonic,
-            smoke: data.smoke,
-            touch: data.touch ? 1 : 0,
-          },
-        ]);
+      setIsConnected(true);
     });
-    return () => unsub();
+
+    return () => {
+      unsub();
+      clearInterval(historyInterval);
+    };
   }, []);
 
   useEffect(() => {
-    if (!sensors) return;
-    // manage welcome bubble visibility
-    if (sensors.touch) {
-      if (hideWelcomeTimeoutRef.current) {
-        clearTimeout(hideWelcomeTimeoutRef.current);
-        hideWelcomeTimeoutRef.current = null;
-      }
-      setShowWelcome(true);
-    } else {
-      if (showWelcome && !hideWelcomeTimeoutRef.current) {
-        hideWelcomeTimeoutRef.current = setTimeout(() => {
-          setShowWelcome(false);
-          hideWelcomeTimeoutRef.current = null;
-        }, 2000); // keep bubble 2s after touch ends
-      }
-    }
-    const newAlerts: AlertItem[] = [];
-    if (sensors.touch)
-      newAlerts.push({
-        id: "touch",
-        title: "ประตูถูกเปิด (Touch Detected)",
-        type: "warning",
-        message: "Door sensor triggered.",
-      });
-    if (sensors.light < lightThreshold)
-      newAlerts.push({
-        id: "light",
-        title: "Garden & Dome Lights ON",
-        type: "info",
-      });
-    if (sensors.ultrasonic < ultrasonicThreshold)
-      newAlerts.push({
-        id: "ultrasonic",
-        title: "Christmas Tree Lights ON",
-        type: "info",
-      });
-    if (sensors.smoke > smokeThreshold)
-      newAlerts.push({
-        id: "smoke",
-        title: "High Smoke Detected",
-        type: "danger",
-        message: `Smoke level ${sensors.smoke} ppm exceeds safe threshold.`,
-      });
-    if (sensors.temperature > 35)
-      newAlerts.push({
-        id: "temp",
-        title: "High Temperature",
-        type: "warning",
-        message: `${sensors.temperature.toFixed(1)}°C > 35°C`,
-      });
-    // humidity alert removed
-    setAlerts(newAlerts);
-  }, [sensors]);
-
-  // play sounds
-  useEffect(() => {
-    if (!sensors) return;
-    if (sensors.touch && touchAudioRef.current) {
-      touchAudioRef.current.currentTime = 0;
-      touchAudioRef.current.play().catch(() => {});
-    }
-    if (sensors.smoke > smokeThreshold && smokeAudioRef.current) {
+    if (sensors?.esp32_mq2 && sensors.esp32_mq2 > smokeThreshold && smokeAudioRef.current) {
       smokeAudioRef.current.currentTime = 0;
       smokeAudioRef.current.play().catch(() => {});
     }
   }, [sensors]);
 
   const latest = sensors;
-  const isDark = latest && latest.light < lightThreshold;
-  const christmasActive = latest && latest.ultrasonic < ultrasonicThreshold;
+  const isDark = latest?.raspi_lux !== undefined && latest.raspi_lux < luxThreshold;
+  const trashFull = latest?.esp32_trash_level !== undefined && latest.esp32_trash_level < trashLevelThreshold;
+  const motionDetected = latest?.raspi_pir === 1;
+  const highSmoke = latest?.esp32_mq2 !== undefined && latest.esp32_mq2 > smokeThreshold;
+  const highTemp = latest?.esp32_temperature !== undefined && latest.esp32_temperature > temperatureThreshold;
 
-  const chartData = useMemo(
-    () =>
-      history.map((h) => ({
-        time: new Date(h.t).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        }),
-  value: (h as any)[selectedMetric],
-      })),
-    [history, selectedMetric]
-  );
+  const chartData = useMemo(() => {
+    return history.map((h) => ({
+      time: new Date(h.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      value: h[selectedMetric],
+      timestamp: h.timestamp,
+    }));
+  }, [history, selectedMetric]);
 
-  const metricMeta: Record<
-    typeof selectedMetric,
-    { label: string; color: string; unit?: string }
-  > = {
-    temperature: { label: "Temperature (°C)", color: "#ef4444", unit: "°C" },
-    light: { label: "Light (lx)", color: "#f59e0b", unit: "lx" },
-    ultrasonic: { label: "Distance (cm)", color: "#3b82f6", unit: "cm" },
-    smoke: { label: "Smoke (ppm)", color: "#6b7280", unit: "ppm" },
-    touch: { label: "Touch (0/1)", color: "#10b981" },
+  const metricConfig: Record<string, { label: string; color: string; gradient: string }> = {
+    esp32_temperature: { label: "Temperature", color: "#f97316", gradient: "from-orange-500 to-red-500" },
+    esp32_mq2: { label: "Smoke Level", color: "#6366f1", gradient: "from-indigo-500 to-purple-500" },
+    esp32_trash_level: { label: "Trash Level", color: "#06b6d4", gradient: "from-cyan-500 to-blue-500" },
+    raspi_lux: { label: "Light Intensity", color: "#eab308", gradient: "from-yellow-500 to-orange-500" },
+    raspi_pir: { label: "Motion", color: "#22c55e", gradient: "from-green-500 to-emerald-500" },
   };
 
+  const currentConfig = metricConfig[selectedMetric];
+
   return (
-    <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      <header className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-3xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-emerald-600 to-green-500">
-          Smart Garden Dashboard
-        </h1>
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          Realtime monitoring{" "}
-          {usingMockData && (
-            <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-800 font-medium border border-amber-300">
-              MOCK
-            </span>
-          )}
-        </div>
-      </header>
+    <div className="min-h-screen bg-slate-950 text-white">
+      {/* Background Effects */}
+      <div className="fixed inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950" />
+      <div className="fixed inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-900/20 via-transparent to-transparent" />
+      
+      {/* Content */}
+      <div className="relative z-10">
+        {/* Header */}
+        <header className="border-b border-white/5 backdrop-blur-xl bg-slate-950/50">
+          <div className="max-w-7xl mx-auto px-6 py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                  <span className="text-2xl">🗑️</span>
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold text-white">Smart Trash Bin</h1>
+                  <p className="text-sm text-slate-400">Real-time IoT Monitoring</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <StatusBadge active={isConnected} label={isConnected ? "Connected" : "Disconnected"} />
+                {usingMockData && (
+                  <span className="px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-400 text-xs font-medium border border-amber-500/30">
+                    Mock Data
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
 
-      {/* Alerts now rendered as toast notifications */}
-      <Toasts items={alerts} />
+        <main className="max-w-7xl mx-auto px-6 py-8">
+          {/* Sensor Cards Grid */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+            <SensorCard
+              title="Temperature"
+              value={latest?.esp32_temperature?.toFixed(1) ?? "--"}
+              unit="°C"
+              icon={SensorIcons.temperature}
+              color="from-orange-500/20 to-red-500/20"
+              isAlert={highTemp}
+              subtitle={highTemp ? "Above threshold" : "Normal"}
+            />
+            <SensorCard
+              title="Smoke Level"
+              value={latest?.esp32_mq2?.toFixed(0) ?? "--"}
+              unit="ppm"
+              icon={SensorIcons.smoke}
+              color="from-indigo-500/20 to-purple-500/20"
+              isAlert={highSmoke}
+              subtitle={highSmoke ? "Danger!" : "Safe"}
+            />
+            <SensorCard
+              title="Trash Level"
+              value={latest?.esp32_trash_level?.toFixed(0) ?? "--"}
+              unit="cm"
+              icon={SensorIcons.trash}
+              color="from-cyan-500/20 to-blue-500/20"
+              isAlert={trashFull}
+              subtitle={trashFull ? "Bin is full" : "Space available"}
+            />
+            <SensorCard
+              title="Light"
+              value={latest?.raspi_lux?.toFixed(0) ?? "--"}
+              unit="lx"
+              icon={SensorIcons.light}
+              color="from-yellow-500/20 to-orange-500/20"
+              isAlert={isDark}
+              subtitle={isDark ? "Hand detected" : "Normal light"}
+            />
+            <SensorCard
+              title="Motion"
+              value={latest?.raspi_pir === 1 ? "Detected" : "None"}
+              icon={SensorIcons.motion}
+              color="from-green-500/20 to-emerald-500/20"
+              isAlert={motionDetected}
+              subtitle={motionDetected ? "Movement nearby" : "No activity"}
+            />
+          </div>
 
-      <div className="grid gap-8 sm:grid-cols-3 md:grid-cols-6 justify-items-center">
-        <SensorIcon
-          name="Touch"
-          value={latest ? (latest.touch ? "Touch" : "Idle") : "--"}
-          status={latest?.touch ? "alert" : "normal"}
-          description={latest?.touch ? "Door opened" : "No touch"}
-          icon={Icons.touch}
-        />
-        <SensorIcon
-          name="Light"
-          value={latest ? latest.light : "--"}
-          unit="lx"
-          status={isDark ? "alert" : "normal"}
-          description={isDark ? "Dark - lights on" : "Normal light"}
-          icon={Icons.light}
-        />
-        <SensorIcon
-          name="Ultrasonic"
-          value={latest ? latest.ultrasonic : "--"}
-          unit="cm"
-          status={christmasActive ? "alert" : "normal"}
-          description={christmasActive ? "Tree lights on" : "Distance ok"}
-          icon={Icons.ultrasonic}
-        />
-        <SensorIcon
-          name="Smoke"
-          value={latest ? latest.smoke : "--"}
-          unit="ppm"
-          status={latest && latest.smoke > smokeThreshold ? "alert" : "normal"}
-          description={
-            latest && latest.smoke > smokeThreshold ? "High smoke" : "Safe"
-          }
-          icon={Icons.smoke}
-        />
-        <SensorIcon
-          name="Temp"
-          value={latest ? latest.temperature.toFixed(1) : "--"}
-          unit="°C"
-          status={latest && latest.temperature > 35 ? "alert" : "normal"}
-          description={latest && latest.temperature > 35 ? "Hot" : "Comfort"}
-          icon={Icons.temperature}
-        />
-        {/* Humidity sensor removed */}
+          {/* Chart Section */}
+          <div className="grid lg:grid-cols-4 gap-6">
+            {/* Main Chart */}
+            <div className="lg:col-span-3 rounded-2xl bg-white/5 border border-white/10 p-6">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">Historical Data</h2>
+                  <p className="text-sm text-slate-400">{history.length} data points</p>
+                </div>
+                <div className="flex gap-2">
+                  {Object.entries(metricConfig).map(([key, config]) => (
+                    <button
+                      key={key}
+                      onClick={() => setSelectedMetric(key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        selectedMetric === key
+                          ? `bg-gradient-to-r ${config.gradient} text-white shadow-lg`
+                          : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
+                      }`}
+                    >
+                      {config.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  {selectedMetric === "raspi_pir" ? (
+                    <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+                      <XAxis
+                        dataKey="time"
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={{ stroke: "#334155" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        domain={[0, 1]}
+                        ticks={[0, 1]}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#1e293b",
+                          border: "1px solid #334155",
+                          borderRadius: "12px",
+                          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
+                        }}
+                        labelStyle={{ color: "#94a3b8" }}
+                        formatter={(value: number) => [value === 1 ? "Motion Detected" : "No Motion", ""]}
+                      />
+                      <Bar dataKey="value" fill={currentConfig.color} radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  ) : (
+                    <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={currentConfig.color} stopOpacity={0.3} />
+                          <stop offset="95%" stopColor={currentConfig.color} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+                      <XAxis
+                        dataKey="time"
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={{ stroke: "#334155" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#1e293b",
+                          border: "1px solid #334155",
+                          borderRadius: "12px",
+                          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
+                        }}
+                        labelStyle={{ color: "#94a3b8" }}
+                        formatter={(value: number) => [value?.toFixed(2), currentConfig.label]}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="value"
+                        stroke={currentConfig.color}
+                        strokeWidth={2}
+                        fill="url(#colorGradient)"
+                      />
+                    </AreaChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* System Status Panel */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-6">
+              <h2 className="text-lg font-semibold text-white mb-6">System Status</h2>
+              
+              <div className="space-y-4">
+                {/* LED Status */}
+                <div className="flex items-center justify-between p-4 rounded-xl bg-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                      isDark ? "bg-emerald-500/20" : "bg-slate-700/50"
+                    }`}>
+                      <svg className={`w-5 h-5 ${isDark ? "text-emerald-400" : "text-slate-500"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M9 18h6M10 22h4M12 2v1M12 8v1m0-5a4 4 0 0 0-4 4 6 6 0 0 0 1.3 3.7l1 1.3H14l.7-1.3A6 6 0 0 0 16 8a4 4 0 0 0-4-4Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">LED Light</p>
+                      <p className="text-xs text-slate-400">Auto control</p>
+                    </div>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    isDark
+                      ? "bg-emerald-500/20 text-emerald-400"
+                      : "bg-slate-700 text-slate-400"
+                  }`}>
+                    {isDark ? "ON" : "OFF"}
+                  </span>
+                </div>
+
+                {/* Bin Lid Status */}
+                <div className="flex items-center justify-between p-4 rounded-xl bg-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                      motionDetected && !trashFull ? "bg-emerald-500/20" : "bg-slate-700/50"
+                    }`}>
+                      <svg className={`w-5 h-5 ${motionDetected && !trashFull ? "text-emerald-400" : "text-slate-500"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">Bin Lid</p>
+                      <p className="text-xs text-slate-400">Servo control</p>
+                    </div>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    motionDetected && !trashFull
+                      ? "bg-emerald-500/20 text-emerald-400"
+                      : "bg-slate-700 text-slate-400"
+                  }`}>
+                    {motionDetected && !trashFull ? "OPEN" : "CLOSED"}
+                  </span>
+                </div>
+
+                {/* Camera Status */}
+                <div className="flex items-center justify-between p-4 rounded-xl bg-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                      motionDetected ? "bg-blue-500/20" : "bg-slate-700/50"
+                    }`}>
+                      <svg className={`w-5 h-5 ${motionDetected ? "text-blue-400" : "text-slate-500"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="m16 10 5-3v10l-5-3v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">Camera</p>
+                      <p className="text-xs text-slate-400">Object detection</p>
+                    </div>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                    motionDetected
+                      ? "bg-blue-500/20 text-blue-400"
+                      : "bg-slate-700 text-slate-400"
+                  }`}>
+                    {motionDetected ? "ACTIVE" : "IDLE"}
+                  </span>
+                </div>
+
+                {/* Bin Capacity */}
+                <div className="p-4 rounded-xl bg-white/5">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-medium text-white">Bin Capacity</p>
+                    <span className={`text-sm font-bold ${trashFull ? "text-red-400" : "text-emerald-400"}`}>
+                      {latest?.esp32_trash_level !== undefined
+                        ? `${Math.max(0, Math.min(100, Math.round((1 - latest.esp32_trash_level / 100) * 100)))}%`
+                        : "--"}
+                    </span>
+                  </div>
+                  <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        trashFull ? "bg-red-500" : "bg-gradient-to-r from-emerald-500 to-teal-500"
+                      }`}
+                      style={{
+                        width: latest?.esp32_trash_level !== undefined
+                          ? `${Math.max(0, Math.min(100, Math.round((1 - latest.esp32_trash_level / 100) * 100)))}%`
+                          : "0%",
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2">
+                    {trashFull ? "Please empty the bin" : "Sufficient space"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
       </div>
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_340px] items-start">
-        <div className="rounded-xl border bg-white/70 backdrop-blur p-4 space-y-4 min-h-[22rem]">
-          <div className="flex flex-col gap-3">
-            <h2 className="font-semibold text-lg">History</h2>
-            <div className="flex flex-wrap gap-2 text-xs">
-              {(
-                [
-                  "temperature",
-                  "light",
-                  "ultrasonic",
-                  "smoke",
-                  "touch",
-                ] as const
-              ).map((m) => {
-                const active = selectedMetric === m;
-                return (
-                  <button
-                    key={m}
-                    onClick={() => setSelectedMetric(m)}
-                    className={`px-3 py-1 rounded-full border transition text-[11px] font-medium ${
-                      active
-                        ? "bg-emerald-600 text-white border-emerald-600"
-                        : "bg-white/60 hover:bg-white text-slate-600 border-slate-300"
-                    }`}
-                  >
-                    {metricMeta[m].label.split(" ")[0]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={chartData}
-                margin={{ top: 10, right: 20, left: -10, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis
-                  dataKey="time"
-                  tick={{ fontSize: 12 }}
-                  interval={history.length > 10 ? "preserveStartEnd" : 0}
-                />
-                <YAxis tick={{ fontSize: 12 }} />
-                {/* Right Y axis (humidity) removed */}
-                <Tooltip />
-                <Legend
-                  formatter={() => metricMeta[selectedMetric].label}
-                  wrapperStyle={{ fontSize: 12 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke={metricMeta[selectedMetric].color}
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 5 }}
-                  name={metricMeta[selectedMetric].label}
-                />
-                {/* Humidity line removed */}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-        <div className="flex flex-col gap-4">
-          <div className="rounded-xl border bg-white/70 backdrop-blur p-4 flex flex-col gap-4">
-            <h2 className="font-semibold text-lg flex items-center gap-2">
-              <span>Christmas Tree</span>
-              {christmasActive && (
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-600 text-white animate-pulse">
-                  ON
-                </span>
-              )}
-            </h2>
-            <MusicPlayer
-              active={!!christmasActive}
-              autoPlay
-              src={CHRISTMAS_MUSIC}
-            />
-            <p className="text-xs text-slate-500 leading-snug">
-              Tree lights & music activate automatically when an object is
-              within
-              <span className="font-semibold"> {ultrasonicThreshold}cm</span>.
-            </p>
-          </div>
-          <div className="rounded-xl border bg-white/80 backdrop-blur p-4 flex flex-col items-center gap-3 animate-fade-in">
-            <div className="w-24 h-24 relative">
-              <svg
-                viewBox="0 0 120 120"
-                className="w-full h-full drop-shadow-sm"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="56"
-                  fill="#fef2f2"
-                  stroke="#fecaca"
-                  strokeWidth="4"
-                />
-                <circle cx="60" cy="54" r="22" fill="#fde68a" />
-                <path
-                  d="M38 90c8-10 36-10 44 0-14 8-30 8-44 0Z"
-                  fill="#fecaca"
-                />
-                <circle cx="50" cy="54" r="4" fill="#1e293b" />
-                <circle cx="70" cy="54" r="4" fill="#1e293b" />
-                {/* Mouth frame */}
-                <g transform="translate(0,0)">
-                  <rect
-                    x="52"
-                    y="64"
-                    width="16"
-                    height="6"
-                    rx="3"
-                    fill="#1e293b"
-                    className={
-                      latest?.touch
-                        ? "origin-center animate-talk"
-                        : "origin-center"
-                    }
-                  />
-                </g>
-                <path
-                  d="M36 46c4-10 16-18 24-18 8 0 20 8 24 18-4-4-12-8-24-8s-20 4-24 8Z"
-                  fill="#94a3b8"
-                />
-              </svg>
-              <div className="absolute inset-0 animate-bounce-slow pointer-events-none" />
-              {showWelcome && (
-                <div className="absolute -top-2 -right-2 max-w-[110px] bg-emerald-600 text-white text-[10px] px-2 py-1 rounded-md shadow-md animate-fade-in">
-                  Welcome
-                  <span className="absolute -bottom-1 right-4 w-2 h-2 rotate-45 bg-emerald-600" />
-                </div>
-              )}
-            </div>
-            {/* No static text; speech bubble only when touch is active */}
-          </div>
-        </div>
-      </section>
-
-      <audio ref={touchAudioRef} src={TOUCH_ALERT_SOUND} />
       <audio ref={smokeAudioRef} src={SMOKE_ALERT_SOUND} />
-    </main>
+    </div>
   );
 }

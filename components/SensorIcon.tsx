@@ -17,46 +17,107 @@ export function SensorIcon({
   status = "normal",
   description,
   icon,
-}: SensorIconProps) {
+  circular = false,
+}: SensorIconProps & { circular?: boolean }) {
   const isAlert = status === "alert";
+  
+  if (circular) {
+    return (
+      <div 
+        className="group flex flex-col items-center gap-3 select-none animate-fade-in"
+        title={description || name}
+      >
+        <div
+          className={clsx(
+            "relative flex flex-col items-center justify-center w-28 h-28 rounded-full border-3 transition-all duration-300 shadow-xl hover:shadow-2xl hover:scale-105 backdrop-blur-sm",
+            isAlert
+              ? "border-red-400 bg-gradient-to-br from-red-50 to-red-100/80 shadow-red-200/60 ring-2 ring-red-300/50"
+              : "border-emerald-300 bg-gradient-to-br from-white to-emerald-50/80 shadow-emerald-200/40 group-hover:border-emerald-400 group-hover:ring-2 group-hover:ring-emerald-300/50"
+          )}
+          aria-label={name}
+        >
+          <div
+            className={clsx(
+              "w-9 h-9 mb-1 transition-colors duration-300",
+              isAlert ? "text-red-500" : "text-emerald-500 group-hover:text-emerald-600"
+            )}
+          >
+            {icon}
+          </div>
+          <span
+            className={clsx(
+              "text-[11px] font-semibold uppercase tracking-wide",
+              isAlert ? "text-red-600" : "text-slate-500"
+            )}
+          >
+            {name}
+          </span>
+          <span
+            className={clsx(
+              "text-lg font-bold leading-tight",
+              isAlert ? "text-red-600" : "text-slate-800"
+            )}
+          >
+            {typeof value === "number" ? value : value}
+            {unit && (
+              <span className="ml-0.5 text-xs font-medium text-slate-400">{unit}</span>
+            )}
+          </span>
+          {isAlert && (
+            <div className="absolute top-1 right-1 w-3.5 h-3.5 bg-red-500 rounded-full animate-pulse shadow-lg shadow-red-400/50" />
+          )}
+        </div>
+      </div>
+    );
+  }
+  
   return (
-    <div className="flex flex-col items-center gap-2 select-none">
+    <div className="group flex flex-col items-center gap-3 select-none p-6 rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1 animate-fade-in">
       <div
         className={clsx(
-          "relative flex items-center justify-center w-24 h-24 rounded-full border-4 bg-white/60 backdrop-blur shadow-sm",
+          "relative flex items-center justify-center w-20 h-20 rounded-2xl border-2 transition-all duration-300",
           isAlert
-            ? "border-red-400 animate-pulse-alert ring ring-red-300"
-            : "border-emerald-300"
+            ? "border-red-300 bg-red-50/50 shadow-md shadow-red-200/50 ring-2 ring-red-200/50"
+            : "border-emerald-200 bg-emerald-50/30 shadow-md shadow-emerald-200/30 group-hover:border-emerald-300 group-hover:shadow-lg group-hover:shadow-emerald-200/40"
         )}
         aria-label={name}
         title={description || name}
       >
         <div
           className={clsx(
-            "w-12 h-12 text-emerald-600",
-            isAlert && "text-red-500"
+            "w-10 h-10 transition-colors duration-300",
+            isAlert ? "text-red-600" : "text-emerald-600 group-hover:text-emerald-700"
           )}
         >
           {icon}
         </div>
+        {isAlert && (
+          <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-pulse-subtle" />
+        )}
       </div>
       <div className="flex flex-col items-center text-center">
         <span
           className={clsx(
-            "text-sm font-semibold",
-            isAlert ? "text-red-600" : "text-slate-700"
+            "text-sm font-semibold mb-1",
+            isAlert ? "text-red-700" : "text-slate-800"
           )}
         >
           {name}
         </span>
-        <span className={"text-xs text-slate-500 font-medium"}>
+        <span
+          className={clsx(
+            "text-lg font-bold",
+            isAlert ? "text-red-600" : "text-slate-900"
+          )}
+        >
           {typeof value === "number" ? value : value}
           {unit && (
-            <>
-              <span className="ml-0.5">{unit}</span>
-            </>
+            <span className="ml-1 text-sm font-normal text-slate-500">{unit}</span>
           )}
         </span>
+        {description && (
+          <span className="text-xs text-slate-500 mt-1">{description}</span>
+        )}
       </div>
     </div>
   );
@@ -138,5 +199,33 @@ export const Icons = {
       <path d="M10 10h4" />
     </svg>
   ),
-  // humidity icon removed
+  trash: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="w-full h-full"
+    >
+      <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  ),
+  motion: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="w-full h-full"
+    >
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 9a3 3 0 0 1 3 3" />
+    </svg>
+  ),
 };

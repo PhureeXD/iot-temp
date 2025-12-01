@@ -2,14 +2,17 @@ import "./globals.css";
 import type { ReactNode } from "react";
 
 export const metadata = {
-  title: "Smart Garden Dashboard",
-  description: "Real-time IoT monitoring for the smart garden",
+  title: "Smart Trash Bin Dashboard",
+  description: "Real-time IoT monitoring for smart trash bin system",
+  themeColor: "#0f172a",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen antialiased font-sans">{children}</body>
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className="min-h-screen antialiased font-sans bg-slate-950 text-white">
+        {children}
+      </body>
     </html>
   );
 }
