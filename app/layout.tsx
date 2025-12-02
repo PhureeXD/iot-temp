@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 export const metadata = {
   title: "Smart Trash Bin Dashboard",
   description: "Real-time IoT monitoring for smart trash bin system",
+};
+
+export const viewport = {
   themeColor: "#0f172a",
 };
 
