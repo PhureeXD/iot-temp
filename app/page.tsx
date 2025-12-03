@@ -140,17 +140,23 @@ export default function DashboardPage() {
   const smokeAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    fetch("/api/sensors/history?limit=50")
-      .then((res) => res.json())
-      .then((data) => setHistory(data))
-      .catch(console.error);
+    // Load initial history
+    const loadHistory = async () => {
+      try {
+        const res = await fetch("/api/sensors/history?limit=300");
+        const data = await res.json();
+        setHistory(data);
+      } catch (error) {
+        console.error("Error loading history:", error);
+      }
+    };
 
+    loadHistory();
+
+    // Refresh history every 5 seconds to get latest data
     const historyInterval = setInterval(() => {
-      fetch("/api/sensors/history?limit=50")
-        .then((res) => res.json())
-        .then((data) => setHistory(data))
-        .catch(console.error);
-    }, 10000);
+      loadHistory();
+    }, 5000);
 
     const unsub = subscribeSensors((data) => {
       setSensors(data);

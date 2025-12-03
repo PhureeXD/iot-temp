@@ -138,7 +138,8 @@ export async function getRecords(
     
     console.log(`Querying InfluxDB: range(${start}, ${end}), limit: ${limit || "none"}`);
 
-    const limitClause = limit ? `|> limit(n: ${limit})` : "";
+    // Use tail() to get the latest N records (instead of limit which gets first N)
+    const limitClause = limit ? `|> tail(n: ${limit})` : "";
 
     // Build Flux query
     // Note: We need to keep _time in the pivot to preserve timestamps
